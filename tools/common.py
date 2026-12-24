@@ -127,7 +127,9 @@ def discover_targets(config: Config) -> list[dict[str, str]]:
     configured extra targets, minus the exclusion list. New repos are
     picked up automatically on the next call."""
     found: dict[str, str] = {}
-    if config.mirrors_dir is not None and config.mirrors_dir.is_dir():
+    if config.mirrors_dir is not None:
+        if not config.mirrors_dir.is_dir():
+            raise HarnessError(f"mirrors dir not found: {config.mirrors_dir}")
         for child in sorted(config.mirrors_dir.iterdir()):
             if child.is_dir() and (child / ".git").exists():
                 found[child.name] = str(child)
@@ -181,10 +183,14 @@ class RunStore:
     def latest_run_id(self) -> str:
         if not self.runs_dir.is_dir():
             raise HarnessError("no runs found")
-        files = sorted(self.runs_dir.glob("*.json"))
+        files = list(self.runs_dir.glob("*.json"))
         if not files:
             raise HarnessError("no runs found")
-        return files[-1].stem
+        # Run ids can be any name, so order by creation time, not by name.
+        return max(
+            (str(self.load(path.stem).get("created_at") or ""), path.stem)
+            for path in files
+        )[1]
 
 
 def new_run(
